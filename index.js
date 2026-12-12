@@ -331,6 +331,11 @@ export function apply(ctx, config) {
     name: 'tool:memory',
     order: resolveSectionOrder(ctx),
     text: GUIDANCE,
+    // 0.3 起宿主在同一注册名不再可见时向已捕获该章节的会话投递一条退役通知；
+    // 0.2 忽略该字段，因此两边共用同一份注册代码。
+    retirement:
+      'The memory tools were unmounted in this session. Do not call memory_recall, '
+      + 'memory_update or memory_profile, and do not claim to recall stored memory.',
   })
 
   ctx.tools.register(
@@ -453,16 +458,27 @@ function mountManagementRoute(ctx, service) {
 
 /**
  * 取提示词段落排序。
- * `TOOL_MEMORY` 未必在宿主的中心化排序表里，取不到时回退固定值，
- * 让插件在不认识的宿主版本上也能挂载。
+ *
+ * 宿主的排序表由 `SECTION_ORDERS` 集中拥有，0.2.2 与 0.3.0 都还没有专门的
+ * `TOOL_MEMORY` 位置，而 `getSectionOrder()` 对未知名字直接返回 `undefined`。
+ * 这里按优先级挑第一个真实存在的档位：
+ *
+ *   1. `TOOL_MEMORY`——未来的宿主若新增专用档位，自动跟上；
+ *   2. `TOOL_SESSION_QUERY`——同为「读取既有上下文」的工具，语义最近，且两版都有；
+ *   3. `2300`——未知宿主上的兜底，取第 2 项在两版宿主里的实际数值：用具-具相邻的
+ *      档位而不是 `500`，免得和 `PLAN_POLICY` 撞在一起改变会话里章节的先后。
  */
 function resolveSectionOrder(ctx) {
-  try {
-    const order = ctx.systemPrompt.getSectionOrder?.('TOOL_MEMORY')
-    return typeof order === 'number' ? order : 500
-  } catch {
-    return 500
+  for (const name of ['TOOL_MEMORY', 'TOOL_SESSION_QUERY']) {
+    let order
+    try {
+      order = ctx.systemPrompt.getSectionOrder?.(name)
+    } catch {
+      continue
+    }
+    if (typeof order === 'number' && Number.isFinite(order)) return order
   }
+  return 2300
 }
 
 /** 导出内部构造器供测试使用；不属于插件对外契约。 */

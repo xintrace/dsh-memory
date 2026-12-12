@@ -133,9 +133,22 @@ DSH_HOME=/tmp/dshh dsh --profile check --dump-config | grep -A1 "dsh-memory"
 
 宿主从 0.2.2-rc.2 起会在启动时校验插件的 `engines.dsh` 与 `@deepseek-ai/dsh-*` peer 范围，不满足就把插件行标为 `disabled` 并提示不兼容。
 
-因此本包声明 `engines.dsh: "^0.2.2-rc.1"`——**不要写成精确版本**，精确版本只匹配一个发布，运行时的 rc 递增就会让插件整体失效。范围在 `includePrerelease` 语义下覆盖 0.2.2 全系预发布与 0.2.x，止步于 0.3.0；宿主升到 0.3.0 时需要重新核对接口再放宽。
+因此本包声明 `engines.dsh: "^0.2.2-rc.1 || ^0.3.0-rc.1"`——**不要写成精确版本**，精确版本只匹配一个发布，运行时的 rc 递增就会让插件整体失效。范围在 `includePrerelease` 语义下覆盖 0.2.2 全系预发布、0.2.x 与 0.3.x，止步于 0.4.0：这两代宿主上的接口都已实测，再下一代必须重新核对。
 
-`test/meta.test.mjs` 里有两条护栏用例守着这条规则（精确版本禁则 + 范围必须覆盖已发布运行时）。
+0.3.0 换代带来的改动，本包都已经适配：
+
+| 面 | 0.3.0 的变化 | 本包的处理 |
+| --- | --- | --- |
+| 兼容性 | 运行时升到 `0.3.0-rc.1`，旧的 `^0.2.2-rc.1` 直接拒绝 | `engines.dsh` 与三个 dsh peer 都改成双段范围 |
+| 依赖线 | `@deepseek-ai/cordis` 由 4.1 升到 4.2、`schemastery` 由 3.19 升到 3.20 | peer 写成 `~4.1.0 \|\| ~4.2.0`、`~3.19.0 \|\| ~3.20.0` |
+| 系统提示词 | 章节注册名重复时改为「最近作用域胜出、同作用域最后注册胜出」，并新增 `retirement` 退役通知 | 注册名保持 `tool:memory`；补上非空 `retirement`（0.2 会忽略该字段） |
+| 章节档位 | `SECTION_ORDERS` 仍无 `TOOL_MEMORY`，`getSectionOrder()` 对未知名字返回 `undefined` | 依次尝试 `TOOL_MEMORY` → `TOOL_SESSION_QUERY` → 兜底 `2300` |
+| 工具 DSL | `defineTool` 的「属性级 `required: true`」与输出 `render` 契约未变 | 无需改动 |
+| 设置页路由 | `connection.fetch.register` 的签名未变，仍要求 `path`/`methods`/`requestBody`/`fetch` | 无需改动 |
+| 客户端槽位 | Slot 组件新增必需的 `useTheme` / `useMediaQuery` / `useMobile` 标准 props，list 条目多了 `[data-slot-item]` 行根 | 组件不读这些 prop，样式也只作用于自己的 `.mem-*` 类名，故无需改动 |
+| 客户端运行时 | React 18 → React 19 | 只用 `createElement`/`useState`/`useEffect`/`useCallback`，没有 React 19 移除的 API |
+
+`test/meta.test.mjs` 守着版本声明（精确版本禁则、已发布运行时必须被覆盖、下一代号必须被拒绝、cordis/schemastery 两段范围都在），`test/host.test.mjs` 则把真实的 `@deepseek-ai/dsh-tools` 与 `schemastery` 借过来跑一遍 `apply()` 和三个工具——宿主换了接口会直接红。
 
 ## 复用核心逻辑
 

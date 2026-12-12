@@ -55,9 +55,22 @@ So this package ships `locale/en.json` and `locale/zh.json`, each with `meta.tit
 
 Since host 0.2.2-rc.2, the runtime validates a plugin's `engines.dsh` and `@deepseek-ai/dsh-*` peer ranges at startup; a mismatch disables the plugin row and reports it as incompatible.
 
-This package therefore declares `engines.dsh: "^0.2.2-rc.1"` — **never pin an exact version**, because an exact pin matches a single release and the next rc disables the whole plugin. Under `includePrerelease` semantics the range covers every 0.2.2 prerelease and 0.2.x, stopping at 0.3.0; raising the floor to 0.3.0 requires re-checking the host APIs first.
+This package therefore declares `engines.dsh: "^0.2.2-rc.1 || ^0.3.0-rc.1"` — **never pin an exact version**, because an exact pin matches a single release and the next rc disables the whole plugin. Under `includePrerelease` semantics the range covers every 0.2.2 prerelease, all of 0.2.x, and all of 0.3.x, stopping at 0.4.0: both generations are exercised against real host packages, and the next one must be re-checked.
 
-Two guard tests in `test/meta.test.mjs` enforce this (no exact pins; the range must satisfy every released runtime).
+What the 0.3.0 generation changed, and how this package answers it:
+
+| Surface | Change in 0.3.0 | Handling here |
+| --- | --- | --- |
+| Compatibility | The runtime moved to `0.3.0-rc.1`, so the old `^0.2.2-rc.1` is refused outright | `engines.dsh` and all three dsh peers carry both segments |
+| Dependency lines | `@deepseek-ai/cordis` 4.1 → 4.2, `schemastery` 3.19 → 3.20 | Peers widened to `~4.1.0 \|\| ~4.2.0` and `~3.19.0 \|\| ~3.20.0` |
+| System prompt | Duplicate section names now resolve nearest-scope / latest-registration, and `retirement` notices are new | The name stays `tool:memory`; a non-empty `retirement` is supplied (0.2 ignores the field) |
+| Section placement | `SECTION_ORDERS` still has no `TOOL_MEMORY`, and `getSectionOrder()` returns `undefined` for unknown names | Tries `TOOL_MEMORY`, then `TOOL_SESSION_QUERY`, then falls back to `2300` |
+| Tool DSL | `defineTool`'s per-property `required: true` and the output `render` contract are unchanged | No change needed |
+| Settings route | `connection.fetch.register` keeps its `path`/`methods`/`requestBody`/`fetch` shape | No change needed |
+| Client slots | Every Slot component gained required `useTheme` / `useMediaQuery` / `useMobile` standard props, and list entries gained a `[data-slot-item]` row root | Components read none of those props, and the CSS only touches its own `.mem-*` classes |
+| Client runtime | React 18 → React 19 | Only `createElement`/`useState`/`useEffect`/`useCallback`; no API removed by React 19 |
+
+`test/meta.test.mjs` guards the declarations (no exact pins, every released runtime covered, the next generation refused, both cordis/schemastery segments present). `test/host.test.mjs` borrows the real `@deepseek-ai/dsh-tools` and `schemastery` and runs `apply()` plus all three tools — a host API change turns it red.
 
 ## Reuse
 
